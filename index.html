@@ -2020,6 +2020,7 @@
         'SOAL: Tentukan apakah pernyataan berikut BENAR atau SALAH!',
         'PERNYATAAN_1: Bumi mengelilingi matahari dalam ~365,25 hari. => BENAR',
         'PERNYATAAN_2: Planet terdekat dari matahari adalah Venus. => SALAH',
+        'PERNYATAAN_3: Matahari merupakan pusat tata surya. => BENAR',
         'PEMBAHASAN: Planet terdekat adalah Merkurius.', '',
         '[SOAL]', 'NO: 5', 'JENIS: ESSAY', 'BOBOT: 10', 'KESULITAN: Sedang',
         'SOAL: Jelaskan perbedaan besaran pokok dan besaran turunan beserta contohnya!',
@@ -3180,7 +3181,7 @@
               <option value="PG" ${q.QuestionType === 'PG' ? 'selected' : ''}>Pilihan Ganda (PG - 1 Jawaban Benar)</option>
               <option value="PGK" ${q.QuestionType === 'PGK' ? 'selected' : ''}>Pilihan Ganda Kompleks (PGK - Lebih dari 1 Benar)</option>
               <option value="MENJODOHKAN" ${q.QuestionType === 'MENJODOHKAN' ? 'selected' : ''}>Menjodohkan (Pasangan Pernyataan & Jawaban)</option>
-              <option value="BENAR_SALAH" ${q.QuestionType === 'BENAR_SALAH' ? 'selected' : ''}>Benar atau Salah (Multi Pernyataan)</option>
+              <option value="BENAR_SALAH" ${q.QuestionType === 'BENAR_SALAH' ? 'selected' : ''}>Benar atau Salah (3 Pernyataan)</option>
               <option value="ESSAY" ${q.QuestionType === 'ESSAY' ? 'selected' : ''}>Essay / Uraian (Tidak Diperiksa Otomatis)</option>
             </select>
           </div>
@@ -3266,6 +3267,20 @@
 
       openUniversalModal(questionId ? 'Edit Butir Soal' : 'Tambah Butir Soal Baru', body, footer, true);
       window._editorCurrentOptions = JSON.parse(JSON.stringify(q.Options || []));
+      // Benar/Salah selalu memiliki minimal tiga pernyataan; data lama tetap dipertahankan.
+      if (q.QuestionType === 'BENAR_SALAH') {
+        while (window._editorCurrentOptions.length < 3) {
+          const idx = window._editorCurrentOptions.length;
+          window._editorCurrentOptions.push({
+            OptionLabel: String(idx + 1), OptionText: '', OptionImageURL: '',
+            PairText: 'BENAR', IsCorrect: 'TRUE'
+          });
+        }
+        window._editorCurrentOptions = window._editorCurrentOptions.map((o, idx) => ({
+          ...o, OptionLabel: String(idx + 1),
+          PairText: String(o.PairText || (o.IsCorrect === false ? 'SALAH' : 'BENAR')).toUpperCase()
+        }));
+      }
       renderEditorOptionsRows();
     }
 
@@ -3296,7 +3311,8 @@
       } else if (qType === 'BENAR_SALAH') {
         window._editorCurrentOptions = [
           { OptionLabel: '1', OptionText: '', OptionImageURL: '', PairText: 'BENAR', IsCorrect: 'TRUE' },
-          { OptionLabel: '2', OptionText: '', OptionImageURL: '', PairText: 'SALAH', IsCorrect: 'FALSE' }
+          { OptionLabel: '2', OptionText: '', OptionImageURL: '', PairText: 'SALAH', IsCorrect: 'FALSE' },
+          { OptionLabel: '3', OptionText: '', OptionImageURL: '', PairText: 'BENAR', IsCorrect: 'TRUE' }
         ];
       }
       renderEditorOptionsRows();
@@ -3356,11 +3372,18 @@
 
     function removeEditorOptionRow(idx) {
       syncEditorDOMToOptionsState();
-      if (window._editorCurrentOptions.length <= 2) {
-        showToast('Minimal harus terdapat 2 baris opsi/pernyataan.', 'warning');
+      const qType = document.getElementById('mdlQType').value;
+      const minimumRows = qType === 'BENAR_SALAH' ? 3 : 2;
+      if (window._editorCurrentOptions.length <= minimumRows) {
+        showToast(qType === 'BENAR_SALAH'
+          ? 'Soal Benar/Salah wajib memiliki minimal 3 pernyataan.'
+          : 'Minimal harus terdapat 2 baris opsi/pernyataan.', 'warning');
         return;
       }
       window._editorCurrentOptions.splice(idx, 1);
+      if (qType === 'BENAR_SALAH' || qType === 'MENJODOHKAN') {
+        window._editorCurrentOptions.forEach((o, i) => { o.OptionLabel = String(i + 1); });
+      }
       renderEditorOptionsRows();
     }
 
@@ -3373,6 +3396,12 @@
         return;
       }
       const opts = window._editorCurrentOptions || [];
+      if (qType === 'BENAR_SALAH' && opts.length < 3) {
+        while (opts.length < 3) opts.push({
+          OptionLabel: String(opts.length + 1), OptionText: '', OptionImageURL: '',
+          PairText: 'BENAR', IsCorrect: 'TRUE'
+        });
+      }
 
       container.innerHTML = opts.map((o, idx) => {
         const label = (qType === 'PG' || qType === 'PGK') ? String.fromCharCode(65 + idx) : String(idx + 1);
@@ -3430,6 +3459,10 @@
       const optRows = document.querySelectorAll('.editor-opt-row');
       const finalOptions = [];
 
+      if (qType === 'BENAR_SALAH' && window._editorCurrentOptions.length < 3) {
+        showToast('Soal Benar/Salah wajib memiliki 3 pernyataan dan 3 jawaban.', 'error');
+        return;
+      }
       if (qType !== 'ESSAY') for (let i = 0; i < window._editorCurrentOptions.length; i++) {
         const opt = { ...window._editorCurrentOptions[i] };
         opt.OptionImageURL = opt.OptionImageURL || '';
